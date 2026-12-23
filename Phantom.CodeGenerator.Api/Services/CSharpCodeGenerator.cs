@@ -75,13 +75,15 @@ public sealed class CSharpCodeGenerator
         string keyProperty = primaryKey.PropertyName;
 
         yield return ($"Entities/{names.Entity}.cs", GenerateEntity(names.Entity, columns));
+        yield return ($"Request/{names.Request}.cs", GenerateCreateOrUpdateRequest(names.Request, columns));
+        yield return ($"Validators/{names.BaseName}Validator.cs", GenerateValidator(names));
         yield return ($"Interfaces/I{names.Repository}.cs", GenerateRepositoryInterface(names, dbSetName, keyType));
         yield return ($"Persistence/{names.Entity}Configuration.cs", GenerateConfiguration(names.Entity, schema, columns));
         yield return ($"Persistence/{names.BaseName}DbSet.cs", GenerateDbSet(names.Entity, dbSetName));
         yield return ($"Repositories/{names.Repository}.cs", GenerateRepository(names, dbSetName, keyType, keyProperty));
         yield return ($"Interfaces/I{names.Service}.cs", GenerateServiceInterface(names, keyType));
         yield return ($"Services/{names.Service}.cs", GenerateService(names, keyType, columns));
-        yield return ($"Endpoints/{names.BaseName}Endpoint.cs", GenerateEndpoint(names, dbSetName, route, keyType));
+        yield return ($"Endpoints/{names.BaseName}Endpoint.cs", GenerateEndpoint(names, dbSetName, keyType));
     }
 
     private static string GenerateEntity(string entityName, IReadOnlyList<GeneratedColumn> columns)
@@ -95,8 +97,15 @@ public sealed class CSharpCodeGenerator
         foreach (GeneratedColumn column in columns)
         {
             string type = GetCSharpType(column.Source);
-            string initializer = GetInitializer(column.Source, type);
+            bool isRequired =
+                !column.Source.IsNullable &&
+                !column.Source.IsPrimaryKey &&
+                !column.Source.IsIdentity &&
+                !column.Source.IsComputed &&
+                type is "string" or "object";
+            string initializer = isRequired ? string.Empty : GetInitializer(column.Source, type);
             builder.Append("    public ")
+                .Append(isRequired ? "required " : string.Empty)
                 .Append(type)
                 .Append(' ')
                 .Append(column.PropertyName)
@@ -108,6 +117,46 @@ public sealed class CSharpCodeGenerator
         return builder.AppendLine("}").ToString();
     }
 
+    private static string GenerateCreateOrUpdateRequest(string requestName, IReadOnlyList<GeneratedColumn> columns)
+    {
+        var builder = new StringBuilder()
+            .AppendLine("namespace Domain.Requests;")
+            .AppendLine()
+            .AppendLine($"public sealed class {requestName}")
+            .AppendLine("{");
+
+        foreach (GeneratedColumn column in GetWritableColumns(columns))
+        {
+            string type = GetCSharpType(column.Source);
+            bool isRequired = !column.Source.IsNullable && type is "string" or "object";
+            string initializer = isRequired ? string.Empty : GetInitializer(column.Source, type);
+            builder.Append("    public ")
+                .Append(isRequired ? "required " : string.Empty)
+                .Append(type)
+                .Append(' ')
+                .Append(column.PropertyName)
+                .Append(" { get; set; }")
+                .Append(initializer)
+                .AppendLine();
+        }
+
+        return builder.AppendLine("}").ToString();
+    }
+
+    private static string GenerateValidator(GeneratedNames names) => $$"""
+        using Domain.Requests;
+        using FluentValidation;
+
+        namespace Domain.Validators;
+
+        public sealed class {{names.BaseName}}Validator : AbstractValidator<{{names.Request}}>
+        {
+            public {{names.BaseName}}Validator()
+            {
+            }
+        }
+        """;
+
     private static string GenerateRepositoryInterface(GeneratedNames names, string dbSetName, string keyType) => $$"""
         using Domain.Common;
         using Domain.Entities;
@@ -118,8 +167,8 @@ public sealed class CSharpCodeGenerator
         public interface I{{names.Repository}}
         {
             Task<PagedResult<{{names.Entity}}>> GetPagedAsync(GroupFilterRequest filter, PageRequest paging, CancellationToken ct); // ADD YOUR FILTER
-            Task<{{names.Entity}}?> Get{{dbSetName}}ByIdAsync({{keyType}} id, CancellationToken ct = default);
-            Task AddAsync({{names.Entity}} entity, CancellationToken ct = default);
+            Task<{{names.Entity}}?> Get{{dbSetName}}ByIdAsync({{keyType}} id, CancellationToken ct);
+            Task AddAsync({{names.Entity}} entity, CancellationToken ct);
             void Update({{names.Entity}} entity);
             void Delete({{names.Entity}} entity);
         }
@@ -178,26 +227,26 @@ public sealed class CSharpCodeGenerator
 
         namespace Infrastructure.Repositories;
 
-        public class {{names.Repository}}(ApplicationDbContext db) : I{{names.Repository}}
+        public class {{names.Repository}}(ApplicationDbContext _db) : I{{names.Repository}}
         {
             public async Task<PagedResult<{{names.Entity}}>> GetPagedAsync(
                 GroupFilterRequest filter,
                 PageRequest paging,
                 CancellationToken ct)
             {
-                IQueryable<{{names.Entity}}> query = db.{{dbSetName}}.AsNoTracking();
+                IQueryable<{{names.Entity}}> query = _db.{{dbSetName}}.AsNoTracking();
                 // ADD YOUR FILTER
                 return await query.OrderBy(x => x.{{keyProperty}}).ToPagedResultAsync(paging, ct);
             }
 
-            public async Task<{{names.Entity}}?> Get{{dbSetName}}ByIdAsync({{keyType}} id, CancellationToken ct = default)
-                => await db.{{dbSetName}}.FirstOrDefaultAsync(x => x.{{keyProperty}}.Equals(id), ct);
+            public async Task<{{names.Entity}}?> Get{{dbSetName}}ByIdAsync({{keyType}} id, CancellationToken ct)
+                => await _db.{{dbSetName}}.FirstOrDefaultAsync(x => x.{{keyProperty}}.Equals(id), ct);
 
-            public async Task AddAsync({{names.Entity}} entity, CancellationToken ct = default)
-                => await db.{{dbSetName}}.AddAsync(entity, ct);
+            public async Task AddAsync({{names.Entity}} entity, CancellationToken ct)
+                => await_ db.{{dbSetName}}.AddAsync(entity, ct);
 
-            public void Update({{names.Entity}} entity) => db.{{dbSetName}}.Update(entity);
-            public void Delete({{names.Entity}} entity) => db.{{dbSetName}}.Remove(entity);
+            public void Update({{names.Entity}} entity) => _db.{{dbSetName}}.Update(entity);
+            public void Delete({{names.Entity}} entity) => _db.{{dbSetName}}.Remove(entity);
         }
         """;
 
@@ -208,11 +257,13 @@ public sealed class CSharpCodeGenerator
 
         namespace Application.Interface;
 
+        // Modify the request parameter that suits you
+
         public interface I{{names.Service}}
         {
             Task<PagedResult<{{names.Entity}}>> GetPagedAsync(GroupFilterRequest filter, PageRequest paging, CancellationToken ct = default);
-            Task AddAsync({{names.Entity}} request, CancellationToken ct = default);
-            Task UpdateAsync({{keyType}} id, {{names.Entity}} request, CancellationToken ct = default);
+            Task AddAsync({{names.Request}} request, CancellationToken ct = default);
+            Task UpdateAsync({{keyType}} id, {{names.Request}} request, CancellationToken ct = default);
             Task DeleteAsync({{keyType}} id, CancellationToken ct = default);
         }
         """;
@@ -229,34 +280,46 @@ public sealed class CSharpCodeGenerator
             .AppendLine("using Domain.Entities;")
             .AppendLine("using Domain.Interfaces;")
             .AppendLine("using Domain.Requests;")
+            .AppendLine("using Domain.Requests.Admin;")
+            .AppendLine()
+            .AppendLine("// Modify the request parameter that suits you")
             .AppendLine()
             .AppendLine("namespace Application.Service;")
             .AppendLine()
-            .AppendLine($"public class {names.Service}(I{names.Repository} repository, IUnitOfWork unitOfWork) : I{names.Service}")
+            .AppendLine($"public class {names.Service}(I{names.Repository} _repo, IUnitOfWork unitOfWork) : I{names.Service}")
             .AppendLine("{")
             .AppendLine($"    public Task<PagedResult<{names.Entity}>> GetPagedAsync(GroupFilterRequest filter, PageRequest paging, CancellationToken ct = default)")
-            .AppendLine($"        => repository.GetPagedAsync(filter, paging, ct);")
+            .AppendLine($"        => _repo.GetPagedAsync(filter, paging, ct);")
             .AppendLine()
-            .AppendLine($"    public async Task AddAsync({names.Entity} request, CancellationToken ct = default)")
+            .AppendLine($"    public async Task AddAsync({names.Request} request, CancellationToken ct = default)")
             .AppendLine("    {")
             .AppendLine("        await unitOfWork.ExecuteInTransactionAsync(async () =>")
             .AppendLine("        {")
-            .AppendLine("            await repository.AddAsync(request, ct);")
+            .AppendLine($"            {names.Entity} entity = new()")
+            .AppendLine("            {");
+
+        foreach (GeneratedColumn column in GetWritableColumns(columns))
+            builder.AppendLine($"                {column.PropertyName} = request.{column.PropertyName},");
+
+        builder.AppendLine("            };")
+            .AppendLine("            await _repo.AddAsync(entity, ct);");
+
+        builder
             .AppendLine("            await unitOfWork.SaveChangesAsync(ct);")
             .AppendLine("        }, ct);")
             .AppendLine("    }")
             .AppendLine()
-            .AppendLine($"    public async Task UpdateAsync({keyType} id, {names.Entity} request, CancellationToken ct = default)")
+            .AppendLine($"    public async Task UpdateAsync({keyType} id, {names.Request} request, CancellationToken ct = default)")
             .AppendLine("    {")
             .AppendLine("        await unitOfWork.ExecuteInTransactionAsync(async () =>")
             .AppendLine("        {")
-            .AppendLine($"            {names.Entity} entity = await repository.Get{GetDbSetName(names.Entity)}ByIdAsync(id, ct)")
+            .AppendLine($"            {names.Entity} entity = await _repo.Get{GetDbSetName(names.Entity)}ByIdAsync(id, ct)")
             .AppendLine($"                ?? throw new KeyNotFoundException(\"{GetDbSetName(names.Entity)} not found.\");");
 
-        foreach (GeneratedColumn column in columns.Where(column => !column.Source.IsPrimaryKey && !column.Source.IsIdentity && !column.Source.IsComputed))
+        foreach (GeneratedColumn column in GetWritableColumns(columns))
             builder.AppendLine($"            entity.{column.PropertyName} = request.{column.PropertyName};");
 
-        builder.AppendLine("            repository.Update(entity);")
+        builder.AppendLine("            _repo.Update(entity);")
             .AppendLine("            await unitOfWork.SaveChangesAsync(ct);")
             .AppendLine("        }, ct);")
             .AppendLine("    }")
@@ -265,9 +328,9 @@ public sealed class CSharpCodeGenerator
             .AppendLine("    {")
             .AppendLine("        await unitOfWork.ExecuteInTransactionAsync(async () =>")
             .AppendLine("        {")
-            .AppendLine($"            {names.Entity} entity = await repository.Get{GetDbSetName(names.Entity)}ByIdAsync(id, ct)")
+            .AppendLine($"            {names.Entity} entity = await _repo.Get{GetDbSetName(names.Entity)}ByIdAsync(id, ct)")
             .AppendLine($"                ?? throw new KeyNotFoundException(\"{GetDbSetName(names.Entity)} not found.\");")
-            .AppendLine("            repository.Delete(entity);")
+            .AppendLine("            _repo.Delete(entity);")
             .AppendLine("            await unitOfWork.SaveChangesAsync(ct);")
             .AppendLine("        }, ct);")
             .AppendLine("    }")
@@ -276,10 +339,13 @@ public sealed class CSharpCodeGenerator
         return builder.ToString();
     }
 
-    private static string GenerateEndpoint(GeneratedNames names, string dbSetName, string route, string keyType) => $$"""
+    private static string GenerateEndpoint(GeneratedNames names, string dbSetName, string keyType) => $$"""
         using Application.Interface;
-        using Domain.Entities;
+        using Domain.Common;
         using Domain.Requests;
+        using Domain.Requests.Admin;
+        using FluentValidation;
+        using FluentValidation.Results;
         using Microsoft.AspNetCore.Mvc;
         using WebApi.Abstractions;
 
@@ -292,7 +358,6 @@ public sealed class CSharpCodeGenerator
             public void MapEndpoint(IEndpointRouteBuilder app)
             {
                 RouteGroupBuilder group = app.MapGroup("/<you-endopoint-name>")
-                    .RequireAuthorization()
                     .RequireRateLimiting("authenticated")
                     .WithTags("<your-tag>");
 
@@ -306,28 +371,38 @@ public sealed class CSharpCodeGenerator
                 [FromQuery] int page,
                 [FromQuery] int pageSize,
                 [AsParameters] GroupFilterRequest filter,
-                [FromServices] I{{names.Service}} service,
+                [FromServices] I{{names.Service}} _service,
                 CancellationToken ct)
-                => Results.Ok(await service.GetPagedAsync(filter, new PageRequest(page, pageSize), ct));
+                => Results.Ok(await _service.GetPagedAsync(filter, new PageRequest(page, pageSize), ct));
 
             private static async Task<IResult> Post(
-                [FromBody] {{names.Entity}} request,
-                [FromServices] I{{names.Service}} service,
+                [FromBody] {{names.Request}} request,
+                [FromServices] IValidator<{{names.Request}}> validator,
+                [FromServices] I{{names.Service}} _service,
                 CancellationToken ct)
             {
-                await service.AddAsync(request, ct);
-                return Results.Created("/{{route}}", request);
+                ValidationResult result = await validator.ValidateAsync(request, ct);
+                if (!result.IsValid)
+                    return Results.ValidationProblem(result.ToDictionary());
+
+                await _service.AddAsync(request, ct);
+                return Results.Created();
             }
 
             private static async Task<IResult> Put(
                 [FromRoute] {{keyType}} id,
-                [FromBody] {{names.Entity}} request,
-                [FromServices] I{{names.Service}} service,
+                [FromBody] {{names.Request}} request,
+                [FromServices] IValidator<{{names.Request}}> validator,
+                [FromServices] I{{names.Service}} _service,
                 CancellationToken ct)
             {
+                ValidationResult result = await validator.ValidateAsync(request, ct);
+                if (!result.IsValid)
+                    return Results.ValidationProblem(result.ToDictionary());
+
                 try
                 {
-                    await service.UpdateAsync(id, request, ct);
+                    await _service.UpdateAsync(id, request, ct);
                     return Results.NoContent();
                 }
                 catch (KeyNotFoundException)
@@ -338,12 +413,12 @@ public sealed class CSharpCodeGenerator
 
             private static async Task<IResult> Delete(
                 [FromRoute] {{keyType}} id,
-                [FromServices] I{{names.Service}} service,
+                [FromServices] I{{names.Service}} _service,
                 CancellationToken ct)
             {
                 try
                 {
-                    await service.DeleteAsync(id, ct);
+                    await _service.DeleteAsync(id, ct);
                     return Results.NoContent();
                 }
                 catch (KeyNotFoundException)
@@ -416,12 +491,19 @@ public sealed class CSharpCodeGenerator
         return string.Empty;
     }
 
+    private static IEnumerable<GeneratedColumn> GetWritableColumns(IReadOnlyList<GeneratedColumn> columns) =>
+        columns.Where(column =>
+            !column.Source.IsPrimaryKey &&
+            !column.Source.IsIdentity &&
+            !column.Source.IsComputed);
+
     private static GeneratedNames GetNames(TableGenerationRequest request)
     {
         string baseName = SanitizeIdentifier(request.TableName!);
         return new GeneratedNames(
             baseName,
             $"{baseName}Entity",
+            $"CreateOrUpdate{baseName}Request",
             $"{baseName}Repository",
             $"{baseName}Service");
     }
@@ -459,6 +541,6 @@ public sealed class CSharpCodeGenerator
 
     private static string EscapeString(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
-    private sealed record GeneratedNames(string BaseName, string Entity, string Repository, string Service);
+    private sealed record GeneratedNames(string BaseName, string Entity, string Request, string Repository, string Service);
     private sealed record GeneratedColumn(ColumnSchema Source, string PropertyName);
 }
