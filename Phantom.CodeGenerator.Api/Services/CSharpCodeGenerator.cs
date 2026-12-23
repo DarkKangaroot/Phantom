@@ -1,7 +1,7 @@
+using Phantom.CodeGenerator.Api.Models;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
-using Phantom.CodeGenerator.Api.Models;
 
 namespace Phantom.CodeGenerator.Api.Services;
 
@@ -117,7 +117,7 @@ public sealed class CSharpCodeGenerator
 
         public interface I{{names.Repository}}
         {
-            Task<PagedResult<{{names.Entity}}>> GetPagedAsync(GroupFilterRequest filter, PageRequest paging, CancellationToken ct);
+            Task<PagedResult<{{names.Entity}}>> GetPagedAsync(GroupFilterRequest filter, PageRequest paging, CancellationToken ct); // ADD YOUR FILTER
             Task<{{names.Entity}}?> Get{{dbSetName}}ByIdAsync({{keyType}} id, CancellationToken ct = default);
             Task AddAsync({{names.Entity}} entity, CancellationToken ct = default);
             void Update({{names.Entity}} entity);
@@ -164,7 +164,7 @@ public sealed class CSharpCodeGenerator
 
         public partial class ApplicationDbContext
         {
-            public DbSet<{{entityName}}> {{dbSetName}} { get; set; } = null!;
+            public DbSet<{{entityName}}> {{dbSetName}} { get; set; }
         }
         """;
 
@@ -186,6 +186,7 @@ public sealed class CSharpCodeGenerator
                 CancellationToken ct)
             {
                 IQueryable<{{names.Entity}}> query = db.{{dbSetName}}.AsNoTracking();
+                // ADD YOUR FILTER
                 return await query.OrderBy(x => x.{{keyProperty}}).ToPagedResultAsync(paging, ct);
             }
 
@@ -282,16 +283,18 @@ public sealed class CSharpCodeGenerator
         using Microsoft.AspNetCore.Mvc;
         using WebApi.Abstractions;
 
+        // Modify the request parameter that suits you
+
         namespace WebApi.Endpoints;
 
         public sealed class {{dbSetName}}Endpoint : IEndpoint
         {
             public void MapEndpoint(IEndpointRouteBuilder app)
             {
-                RouteGroupBuilder group = app.MapGroup("/{{route}}")
+                RouteGroupBuilder group = app.MapGroup("/<you-endopoint-name>")
                     .RequireAuthorization()
                     .RequireRateLimiting("authenticated")
-                    .WithTags("{{dbSetName}}");
+                    .WithTags("<your-tag>");
 
                 group.MapGet("", Get);
                 group.MapPost("", Post);

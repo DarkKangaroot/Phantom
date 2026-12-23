@@ -16,7 +16,8 @@
     <PackageReference Include="Scalar.AspNetCore" Version="3.6.0" />
   </ItemGroup>
   <Target Name="BuildClientForPublish"
-          AfterTargets="Publish">
+          AfterTargets="Publish"
+          Condition="'$(BuildClient)' != 'false'">
     <Exec Command="npm ci --no-audit --no-fund" WorkingDirectory="$(ClientProjectDirectory)" />
     <Exec Command="npm run build" WorkingDirectory="$(ClientProjectDirectory)" />
     <ItemGroup>

@@ -43,7 +43,7 @@ Returns a ZIP download containing an entity, repository interface and implementa
 
 Only the table name is required for each item; the schema is optional and defaults to `dbo`. Names are derived from the table name (`GroupsEntity`, `GroupsRepository`, and `GroupsService`). Generated filenames use those derived names, including `GroupsEndpoint.cs`. Every selected table must have exactly one primary-key column. SQL types that do not have a supported C# mapping are reported as a `400 Bad Request`. Generated code uses the namespaces and shared application types from the existing SQL generator (for example `PagedResult`, `IUnitOfWork`, and `IEndpoint`).
 
-The generated DbSet file declares `ApplicationDbContext` as `partial`; merge it into the existing context or mark that context `partial`. Generated endpoints use the existing authorization and `"authenticated"` rate-limit conventions, so register that policy and your endpoint discovery mechanism in the target project.
+The generated DbSet file declares `ApplicationDbContext` as `partial`; merge it into the existing context or mark that context `partial`. Generated endpoints use the existing authorization and `"authenticated"` rate-limit conventions, so register that policy and your endpoint discovery mechanism in the target project. The route group remains `/&lt;you-endopoint-name&gt;` and the tag remains `&lt;your-tag&gt;`, matching the SQL generator placeholders, until you replace them for the target API. Generated paging interfaces and repositories also retain `// ADD YOUR FILTER` and generated endpoints retain `// Modify the request parameter that suits you` as customization markers.
 
 ## Run
 

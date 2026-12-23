@@ -160,7 +160,7 @@ export default function Home() {
   return (
     <Stack gap="lg">
       <div>
-        <Title order={2}>C# Code Generator</Title>
+        <Title order={2}>Phantom, a C# Code Generator</Title>
         <Text c="dimmed" mt={4}>
           Choose a database, select the tables to generate, and download the source files as a ZIP.
         </Text>
