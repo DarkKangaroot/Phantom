@@ -1,0 +1,60 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@custom-variant dark (&:where([data-mantine-color-scheme="dark"], [data-mantine-color-scheme="dark"] *));
+
+/* .main-layout-menu {
+  background: #16A34A;
+  color: #FFFFFF !important;
+}
+
+.main-layout-menu .ant-menu-item {
+  color: #FFFFFF !important;
+}
+
+
+.main-layout-menu-dark {
+  @apply bg-neutral-900;
+  @apply text-white;
+}
+
+
+.main-layout-menu .ant-menu-item-selected {
+   background: #15803D !important;
+   color: #FFFFFF !important;
+}
+
+.main-layout-menu .ant-menu-item:hover {
+    background: #166534 !important;
+}
+
+.main-layout-menu .ant-menu-sub {
+  background: #16A34A !important;
+}
+
+.main-layout-sider {
+  background: #16A34A;
+  color: #FFFFFF !important;
+}
+
+.main-layout-sider-dark {
+  @apply bg-neutral-900;
+  @apply text-white;
+}
+
+.main-layout-sider .ant-layout-sider-trigger {
+    background: #16A34A;
+}
+
+.main-layout-sider-dark .ant-layout-sider-trigger {
+  @apply bg-neutral-900;
+  @apply text-white;
+}
+
+.main-layout-sider .ant-layout-sider-trigger:hover {
+    background: #166534 !important;
+}
+
+.main-layout-sider-dark .ant-layout-sider-trigger:hover {
+  @apply bg-neutral-800;
+  @apply text-white;
+} */

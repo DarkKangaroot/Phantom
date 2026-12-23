@@ -1,0 +1,10 @@
+/.vs
+/bin
+/obj
+
+/Phantom.CodeGenerator.Api/bin
+/Phantom.CodeGenerator.Api/obj
+/Phantom.CodeGenerator.Api/.vs
+
+/Phantom.Client/node_modules
+/Phantom.Client/.vscode
